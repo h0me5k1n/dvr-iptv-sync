@@ -58,8 +58,7 @@ TrimLog() {
     local LINES
     LINES=$(wc -l < "$vLOG")
     if [ "$LINES" -gt 500 ]; then
-        local TMP
-        TMP=$(mktemp /tmp/dvr_iptv_sync_trim.XXXXXX)
+        local TMP="/tmp/dvr_iptv_sync_trim_$$"
         tail -250 "$vLOG" > "$TMP" && mv "$TMP" "$vLOG"
     fi
 }
