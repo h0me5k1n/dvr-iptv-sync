@@ -328,6 +328,8 @@ touch "$LOCKFILE"
 
 trap 'rm -f "$LOCKFILE"' EXIT
 
+START_TIME=$(date +%s)
+
 TrimLog
 PrintLog "-----"
 PrintLog "$SCRIPTNAME started"
@@ -402,7 +404,9 @@ else
     log_and_print "No hosts found across any providers. Check your cfg file and provider URLs."
 fi
 
+ELAPSED=$(($(date +%s) - START_TIME))
+
 echo ""
-PrintLog "$SCRIPTNAME completed"
-log_and_print "$SCRIPTNAME completed."
-SysLog "completed - $SYNC_RESULT"
+PrintLog "$SCRIPTNAME completed in ${ELAPSED}s"
+log_and_print "$SCRIPTNAME completed in ${ELAPSED}s."
+SysLog "completed - $SYNC_RESULT (${ELAPSED}s)"
