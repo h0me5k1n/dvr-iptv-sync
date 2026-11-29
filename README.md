@@ -6,17 +6,19 @@ Automatically manages a [domain_vpn_routing](https://github.com/Ranger802004/asu
 
 If you run a VPN on your Asus router via Asuswrt-Merlin and want IPTV streams routed through it (or excluded from it), you need to tell domain_vpn_routing which domains belong to your IPTV providers. These can change when providers update their infrastructure, and managing them manually is tedious.
 
-This script automates that: it fetches your M3U playlists, extracts the streaming domains, compares them against your existing domain_vpn_routing policy, and adds anything new.
+This script automates that: it finds the streaming domains for each provider (by reading M3U playlists, or by asking Xtream Codes servers directly), compares them against your existing domain_vpn_routing policy, and adds anything new.
 
 ## Features
 
 - Supports **M3U** and **Xtream Codes (XC)** provider types
 - Supports **HTTP and HTTPS** provider URLs
 - **Dry run by default** — no changes made unless you explicitly pass `UPDATE`
+- **Light on router memory** — XC providers are queried through their small `player_api.php` response rather than the full playlist, and M3U playlists are streamed rather than saved to `/tmp`
 - Accumulates and deduplicates domains across multiple providers before updating
-- Handles **dynamic DNS providers** (uses full domain rather than TLD)
+- Routes by **registrable domain** (`example.com`, `example.co.uk`), and by full hostname for **dynamic DNS providers**
 - Preflight checks for dependencies before doing any work
-- Lock file prevents concurrent runs
+- Lock file prevents concurrent runs and recovers from stale locks
+- Provider passwords are never written to the log or syslog
 - Log file with automatic trimming
 
 ## Requirements
@@ -145,7 +147,7 @@ M3U|https://yourprovider.com/get.php?username=user&password=pass&type=m3u_plus&o
 XC|<server_url>|<username>|<password>
 ```
 
-The script constructs the M3U URL from your credentials automatically. Include the full protocol and port in the server URL.
+The script calls the server's `player_api.php` with your credentials and reads `server_info.url`, the host the server says streams come from. It adds that host and the server URL's own host. This avoids downloading the full playlist, which for XC providers is often 100 MB or more and would otherwise be held in router RAM. Include the full protocol and port in the server URL.
 
 Examples:
 
@@ -235,7 +237,9 @@ scp -O /path/to/local/dvr-iptv-sync.cfg admin@192.168.1.1:/tmp/mnt/routerusb/dvr
 
 ## Logs
 
-Runtime logs are written to `dvr-iptv-sync.log` in the same directory as the script. The log is automatically trimmed to the last 250 lines to avoid filling up the USB drive.
+Runtime logs are written to `dvr-iptv-sync.log` in the same directory as the script. The log is automatically trimmed to the last 250 lines to avoid filling up the USB drive. Query strings are removed from logged URLs, so credentials in M3U URLs are not recorded. Start, completion and warnings also go to the router syslog under the `dvr-iptv-sync` tag.
+
+The lock file is `/tmp/dvr-iptv-sync.lock` and holds the PID of the running instance. It lives in RAM, so a reboot clears it, and a lock left by a process that is no longer running is removed automatically. (Older versions kept `dvr-iptv-sync.lock` next to the script; that file is no longer used and can be deleted.)
 
 ```sh
 cat /tmp/mnt/routerusb/dvr-iptv-sync/dvr-iptv-sync.log
@@ -245,7 +249,9 @@ cat /tmp/mnt/routerusb/dvr-iptv-sync/dvr-iptv-sync.log
 
 - The script only **adds** domains to the policy — it never removes them. If a provider removes a domain from their playlist, you can remove it manually via `domain_vpn_routing.sh deletedomain <domain>`.
 - The script does not create the domain_vpn_routing policy — it must already exist. This is by design to avoid accidentally modifying your routing configuration.
-- If a provider is down or returns no data at the time the script runs, that provider is skipped with a warning and the existing policy is left unchanged.
+- If a provider is down or returns no data at the time the script runs, a warning with the curl error is logged and only the provider's own host (from the cfg URL) is checked against the policy. Downloads time out after `CURLMAXTIME` seconds (default 300).
+- M3U stream hosts are taken from the playlist. If a provider redirects streams to other domains at play time, those domains are not discovered and need adding manually.
+- New domains are appended one per line, the same way domain_vpn_routing's own `adddomain` writes them. Blank lines left in the domainlist by earlier versions of this script are removed on the next `UPDATE`.
 - Bare IP addresses in playlist stream URLs are skipped with a warning — domain_vpn_routing is domain-based only.
 
 ## Contributing
