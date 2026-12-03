@@ -258,6 +258,15 @@ cat /tmp/mnt/routerusb/dvr-iptv-sync/dvr-iptv-sync.log
 
 ## Contributing
 
+Run the tests before opening a PR. They need only a POSIX shell, not a router:
+
+```sh
+sh tests/test.sh
+busybox sh tests/test.sh   # the router's shell
+```
+
+CI runs them under dash and busybox ash, plus `shellcheck`.
+
 Issues and PRs welcome. Please do not include real provider credentials in any contributions.
 
 ## License
