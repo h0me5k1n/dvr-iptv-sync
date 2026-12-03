@@ -36,6 +36,9 @@ CURLRC="/tmp/dvr_iptv_sync_$$.rc"
 # domain_vpn_routing policy name (must be created before running this script)
 POLICY_NAME=IPTV
 
+# domain_vpn_routing itself
+DVR_SCRIPT="/jffs/scripts/domain_vpn_routing.sh"
+
 # Derived path to the policy domain list file
 DOMAINLIST_FILE="/jffs/configs/domain_vpn_routing/policy_${POLICY_NAME}_domainlist"
 
@@ -140,8 +143,8 @@ preflight_checks() {
     fi
 
     # Check domain_vpn_routing script exists
-    if [ ! -f "/jffs/scripts/domain_vpn_routing.sh" ]; then
-        echo "ERROR: /jffs/scripts/domain_vpn_routing.sh not found."
+    if [ ! -f "$DVR_SCRIPT" ]; then
+        echo "ERROR: $DVR_SCRIPT not found."
         echo "       Install domain_vpn_routing via amtm:"
         echo "         amtm"
         echo "       Then select the option to install domain_vpn_routing."
@@ -152,7 +155,7 @@ preflight_checks() {
     if [ ! -f "$DOMAINLIST_FILE" ]; then
         echo "ERROR: Policy domainlist not found: $DOMAINLIST_FILE"
         echo "       Create the '$POLICY_NAME' policy in domain_vpn_routing first:"
-        echo "       /jffs/scripts/domain_vpn_routing.sh createpolicy"
+        echo "       $DVR_SCRIPT createpolicy"
         ERRORS=$((ERRORS + 1))
     else
         echo "  [OK] Policy $POLICY_NAME found"
@@ -285,7 +288,7 @@ fetch_xc_hosts() {
     fi
 
     case "$API" in
-        *'"auth":0'[,}]*|*'"auth":"0"'*)
+        *'"auth":0'[,\}]*|*'"auth":"0"'*)
             warn "XC API on $SERVER rejected the credentials for user $XC_USER"
             return 1
             ;;
@@ -371,7 +374,7 @@ process_hosts() {
             fi
             printf "%s\n" "$NEW_DOMAINS" >> "$DOMAINLIST_FILE"
             log_and_print "Querying policy $POLICY_NAME..."
-            sh /jffs/scripts/domain_vpn_routing.sh querypolicy "$POLICY_NAME"
+            sh "$DVR_SCRIPT" querypolicy "$POLICY_NAME"
             log_and_print "Policy query completed."
             SYNC_RESULT="$COUNT domain(s) added to policy $POLICY_NAME"
         else
@@ -409,6 +412,11 @@ acquire_lock() {
         exit 1
     fi
 }
+
+# Sourced by the tests (DVR_IPTV_SYNC_TEST=1): define the functions, run nothing.
+if [ -n "${DVR_IPTV_SYNC_TEST:-}" ]; then
+    return 0 2>/dev/null || exit 0
+fi
 
 acquire_lock
 trap 'rm -f "$LOCKFILE" "$CURLERR" "$CURLRC"' EXIT

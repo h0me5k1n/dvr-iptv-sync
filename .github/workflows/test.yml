@@ -1,0 +1,24 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install busybox
+        run: sudo apt-get update -q && sudo apt-get install -y -q busybox
+      - name: Tests (dash)
+        run: sh tests/test.sh
+      - name: Tests (busybox ash, as on the router)
+        run: busybox sh tests/test.sh
+      - name: shellcheck
+        # SC3043: 'local' isn't POSIX, but busybox ash (the router's shell) supports it
+        run: shellcheck -x -s sh -S warning -e SC3043 dvr-iptv-sync.sh tests/test.sh
