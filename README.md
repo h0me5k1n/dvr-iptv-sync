@@ -15,7 +15,7 @@ This script automates that: it finds the streaming domains for each provider (by
 - **Dry run by default** — no changes made unless you explicitly pass `UPDATE`
 - **Light on router memory** — XC providers are queried through their small `player_api.php` response rather than the full playlist, and M3U playlists are streamed rather than saved to `/tmp`
 - Accumulates and deduplicates domains across multiple providers before updating
-- Routes by **registrable domain** (`example.com`, `example.co.uk`), and by full hostname for **dynamic DNS providers**
+- Adds each stream host by its **full hostname** (`tv.example.com`), the name domain_vpn_routing actually looks up
 - Preflight checks for dependencies before doing any work
 - Lock file prevents concurrent runs and recovers from stale locks
 - Provider passwords are never written to the log or syslog
@@ -253,6 +253,8 @@ cat /tmp/mnt/routerusb/dvr-iptv-sync/dvr-iptv-sync.log
 - M3U stream hosts are taken from the playlist. If a provider redirects streams to other domains at play time, those domains are not discovered and need adding manually.
 - New domains are appended one per line, the same way domain_vpn_routing's own `adddomain` writes them. Blank lines left in the domainlist by earlier versions of this script are removed on the next `UPDATE`.
 - Bare IP addresses in playlist stream URLs are skipped with a warning — domain_vpn_routing is domain-based only.
+- Hosts are added by their full name. domain_vpn_routing looks up each listed name exactly, so `example.com` does not cover `tv.example.com`, which can be on different addresses. It only covers subdomains for `*.example.com` entries, and then only by reading DNS query logs (dnsmasq `log-queries` or AdGuardHome), so the script doesn't use that form.
+- Earlier versions added the parent domain instead (`tv.example.com` as `example.com`). Those entries are left in place, because the script never removes anything. Once the full hostnames have been added, parent domains that no stream host uses can be removed with `domain_vpn_routing.sh deletedomain <domain>`.
 
 ## Contributing
 
