@@ -49,18 +49,6 @@ CURLMAXTIME=300
 # e.g. tun11 (OpenVPN client 1) or wg11 (WireGuard client 1).
 CURL_INTERFACE=""
 
-# Known dynamic DNS providers - use the full hostname rather than the
-# registrable domain for these, so the whole provider is not routed
-DYNAMIC_DNS_PROVIDERS="ddns.net dynns.com dyndns.org dynu.net dynu.com
-duckdns.org freeddns.org mooo.com
-no-ip.com no-ip.org no-ip.biz hopto.org zapto.org sytes.net myftp.org
-myftp.biz serveftp.com servebeer.com redirectme.net servehttp.com
-servegame.com ddnsking.com"
-
-# Second-level labels used under country-code TLDs (e.g. co.uk, com.au).
-# For these the registrable domain is three labels, not two.
-CC_SECOND_LEVELS="ac co com edu gov ltd me mil ne net nhs nic or org plc sch"
-
 # =============================================================================
 # LOGGING
 # =============================================================================
@@ -318,28 +306,6 @@ fetch_xc_hosts() {
 }
 
 # =============================================================================
-# DOMAIN LOGIC
-# =============================================================================
-
-# Get the routing domain for a hostname: the registrable domain (example.com,
-# example.co.uk), or the full hostname for dynamic DNS providers.
-get_routing_domain() {
-    echo "$1" | awk -F. -v dyn="$DYNAMIC_DNS_PROVIDERS" -v sld="$CC_SECOND_LEVELS" '
-        BEGIN {
-            n = split(dyn, d, /[[:space:]]+/); for (i = 1; i <= n; i++) D[d[i]] = 1
-            n = split(sld, s, /[[:space:]]+/); for (i = 1; i <= n; i++) S[s[i]] = 1
-        }
-        {
-            if (NF <= 2) { print; next }
-            r = $(NF-1) "." $NF
-            if (r in D) { print; next }
-            # ccTLD with a generic second level, e.g. co.uk: keep three labels
-            if (length($NF) == 2 && ($(NF-1) in S)) r = $(NF-2) "." r
-            print r
-        }'
-}
-
-# =============================================================================
 # DOMAIN_VPN_ROUTING UPDATE LOGIC
 # =============================================================================
 
@@ -376,16 +342,15 @@ process_hosts() {
             continue
         fi
 
-        local RDOMAIN
-        RDOMAIN=$(get_routing_domain "$HOST")
-
-        if echo "$EXISTING" | grep -qixF "$RDOMAIN"; then
-            log_and_print "  [DOM ] $HOST (routing as $RDOMAIN) already in policy"
+        # The full hostname, not its parent domain: domain_vpn_routing looks up
+        # each listed name exactly, so 'example.com' doesn't cover 'tv.example.com'.
+        if echo "$EXISTING" | grep -qixF "$HOST"; then
+            log_and_print "  [DOM ] $HOST already in policy"
         else
-            log_and_print "  [DOM+] $HOST (routing as $RDOMAIN) NOT in policy - will add"
+            log_and_print "  [DOM+] $HOST NOT in policy - will add"
             # Avoid duplicates within a single run
-            if ! echo "$NEW_DOMAINS" | grep -qxF "$RDOMAIN" 2>/dev/null; then
-                NEW_DOMAINS=$(printf "%s\n%s" "$NEW_DOMAINS" "$RDOMAIN")
+            if ! echo "$NEW_DOMAINS" | grep -qxF "$HOST" 2>/dev/null; then
+                NEW_DOMAINS=$(printf "%s\n%s" "$NEW_DOMAINS" "$HOST")
             fi
         fi
     done
@@ -508,7 +473,7 @@ while IFS= read -r LINE; do
         HOSTCOUNT=$(echo "$HOSTS" | wc -l)
         log_and_print "  Found $HOSTCOUNT unique host(s):"
         echo "$HOSTS" | while IFS= read -r H; do
-            log_and_print "    $(get_routing_domain "$H") (from $H)"
+            log_and_print "    $H"
         done
         ALL_HOSTS=$(printf "%s\n%s" "$ALL_HOSTS" "$HOSTS" | sort -u | grep -v '^$')
     fi
